@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=Tactly
+Comment=Open-source AI assistant for tactful replies, with your own model
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/tactly %u
+Terminal=false
+Type=Application
+Icon=tactly
+Categories=Utility;
+StartupWMClass=tactly
+
+ 

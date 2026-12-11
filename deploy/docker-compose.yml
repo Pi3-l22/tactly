@@ -1,0 +1,23 @@
+# Tactly self-hosted — docker compose up -d
+# The first start prints a random login password in `docker compose logs tactly`
+# unless TACTLY_PASSWORD is set.
+services:
+  tactly:
+    image: ghcr.io/pi3-l22/tactly:latest
+    # build: ..        # or build locally from the repository root
+    container_name: tactly
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      # TACTLY_PASSWORD: "change-me-to-a-long-password"
+      # Passphrase that encrypts stored API keys (default: a key file in /data).
+      # TACTLY_SECRET_KEY: "another-long-random-string"
+      # Set when running behind a reverse proxy that terminates TLS.
+      # TACTLY_TRUST_PROXY: "1"
+      TACTLY_LOG_LEVEL: info
+    volumes:
+      - tactly-data:/data
+
+volumes:
+  tactly-data:

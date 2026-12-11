@@ -1,0 +1,172 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to build (without the leading v)
+        required: true
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  WAILS_VERSION: v3.1.0
+  VERSION: ${{ github.event.inputs.version || github.ref_name }}
+
+jobs:
+  desktop:
+    name: Desktop (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-amd64
+            os: windows-latest
+          - name: macos-universal
+            os: macos-latest
+          - name: linux-amd64
+            os: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Normalise version
+        shell: bash
+        run: echo "APP_VERSION=${VERSION#v}" >> "$GITHUB_ENV"
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev pkg-config
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
+      - name: Install NSIS
+        if: runner.os == 'Windows'
+        run: choco install nsis -y --no-progress
+
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          wails3 build VERSION=$APP_VERSION
+          mkdir -p dist
+          cp bin/tactly.exe "dist/Tactly-$APP_VERSION-windows-amd64-portable.exe"
+          wails3 task windows:create:nsis:installer VERSION=$APP_VERSION || echo "::warning::NSIS installer failed"
+          find bin build -maxdepth 3 -name '*installer*.exe' -exec cp {} "dist/Tactly-$APP_VERSION-windows-amd64-setup.exe" \; || true
+
+      - name: Build (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          wails3 task darwin:package:universal VERSION=$APP_VERSION
+          mkdir -p dist
+          ditto -c -k --keepParent bin/tactly.app "dist/Tactly-$APP_VERSION-macos-universal.zip"
+
+      - name: Build (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          wails3 build VERSION=$APP_VERSION
+          mkdir -p dist
+          tar -C bin -czf "dist/Tactly-$APP_VERSION-linux-amd64.tar.gz" tactly
+          wails3 task linux:create:deb VERSION=$APP_VERSION || echo "::warning::deb packaging failed"
+          wails3 task linux:create:appimage VERSION=$APP_VERSION || echo "::warning::AppImage packaging failed"
+          find bin -maxdepth 2 \( -name '*.deb' -o -name '*.AppImage' \) -exec cp {} dist/ \; || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.name }}
+          path: dist/*
+
+  server:
+    name: Server binaries
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build frontend
+        working-directory: frontend
+        run: npm ci && npm run build
+      - name: Cross-compile
+        run: |
+          APP_VERSION=${VERSION#v}
+          mkdir -p dist
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+            os=${target%/*}; arch=${target#*/}; ext=""; [ "$os" = windows ] && ext=".exe"
+            out="tactly-server$ext"
+            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
+              -ldflags="-s -w -X github.com/Pi3-l22/tactly/internal/version.Version=$APP_VERSION" \
+              -o "build-out/$out" ./cmd/tactly-server
+            if [ "$os" = windows ]; then
+              (cd build-out && zip -q "../dist/tactly-server-$APP_VERSION-$os-$arch.zip" "$out")
+            else
+              tar -C build-out -czf "dist/tactly-server-$APP_VERSION-$os-$arch.tar.gz" "$out"
+            fi
+            rm -rf build-out
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server
+          path: dist/*
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: VERSION=${{ env.VERSION }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  publish:
+    name: GitHub release
+    needs: [desktop, server]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Checksums
+        run: cd artifacts && sha256sum * > SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          draft: true
+          generate_release_notes: true
+          files: artifacts/*

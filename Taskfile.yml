@@ -1,0 +1,101 @@
+# Tactly task runner — https://taskfile.dev
+#
+#   task dev            desktop app with hot reload (Wails)
+#   task build          desktop app for the host OS → bin/
+#   task package        installer / bundle for the host OS
+#   task server         self-hosted web server binary → bin/tactly-server
+#   task test           Go + frontend tests
+#   task lint           go vet + golangci-lint (if installed) + biome + tsc
+#   task mock           run the mock LLM for UI work without an API key
+version: '3'
+
+vars:
+  APP_NAME: "tactly"
+  BIN_DIR: "bin"
+  VERSION: '{{.VERSION | default "dev"}}'
+  PACKAGE_MANAGER: '{{.PACKAGE_MANAGER | default "npm"}}'
+  VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'
+  GOOS: '{{.GOOS | default OS}}'
+  LDFLAGS: '-s -w -X github.com/Pi3-l22/tactly/internal/version.Version={{.VERSION}}'
+
+includes:
+  common: ./build/Taskfile.yml
+  windows: ./build/windows/Taskfile.yml
+  darwin: ./build/darwin/Taskfile.yml
+  linux: ./build/linux/Taskfile.yml
+
+tasks:
+  build:
+    summary: Builds the desktop application for the target OS
+    cmds:
+      - task: "{{.GOOS}}:build"
+
+  package:
+    summary: Packages a production build of the desktop application
+    cmds:
+      - task: "{{.GOOS}}:package"
+
+  run:
+    summary: Runs the desktop application
+    cmds:
+      - task: "{{.GOOS}}:run"
+
+  dev:
+    summary: Runs the desktop application in development mode
+    cmds:
+      - wails3 dev -config ./build/config.yml -port {{.VITE_PORT}}
+
+  frontend:
+    summary: Builds the web UI (frontend/dist)
+    cmds:
+      - task: common:build:frontend
+
+  server:
+    summary: Builds the self-hosted server (pure Go, no CGO)
+    deps:
+      - task: common:build:frontend
+    cmds:
+      - go build -trimpath -ldflags="{{.LDFLAGS}}" -o "{{.BIN_DIR}}/tactly-server{{exeExt}}" ./cmd/tactly-server
+    env:
+      CGO_ENABLED: "0"
+
+  server:run:
+    summary: Builds and runs the server on 127.0.0.1:8080
+    deps: [server]
+    cmds:
+      - '"./{{.BIN_DIR}}/tactly-server{{exeExt}}" -addr 127.0.0.1:8080'
+
+  docker:
+    summary: Builds the Docker image tactly:local
+    cmds:
+      - docker build --build-arg VERSION={{.VERSION}} -t tactly:local .
+
+  mock:
+    summary: Runs a mock OpenAI-compatible LLM on 127.0.0.1:11435
+    cmds:
+      - go run ./cmd/mockllm
+
+  test:
+    summary: Runs all tests
+    cmds:
+      - go test ./...
+      - task: frontend:test
+
+  frontend:test:
+    dir: frontend
+    cmds:
+      - npm test
+
+  lint:
+    summary: Static checks for Go and the frontend
+    cmds:
+      - go vet ./...
+      - cmd: golangci-lint run
+        ignore_error: true
+      - task: frontend:lint
+
+  frontend:lint:
+    dir: frontend
+    cmds:
+      - npx biome check src
+      - npx tsc --noEmit

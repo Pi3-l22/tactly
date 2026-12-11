@@ -1,0 +1,32 @@
+# Build output
+/bin/
+/dist/
+build/windows/nsis/*.exe
+build/windows/nsis/wails_tools.nsh.bak
+build/linux/appimage/build/
+*.syso
+.task/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/*
+!frontend/dist/.gitkeep
+
+# Local data — never commit chats or keys
+/data/
+*.db
+*.db-shm
+*.db-wal
+secret.key
+*.tactly
+.env
+.env.*
+
+# Editors / OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+*.log
+coverage/

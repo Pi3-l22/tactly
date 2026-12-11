@@ -1,0 +1,26 @@
+# systemd unit for a native (non-Docker) Tactly server.
+#   sudo useradd --system --home /var/lib/tactly tactly
+#   sudo install -m 0755 tactly-server /usr/local/bin/
+#   sudo cp tactly.service /etc/systemd/system/ && sudo systemctl enable --now tactly
+[Unit]
+Description=Tactly self-hosted server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=tactly
+Group=tactly
+Environment=TACTLY_ADDR=127.0.0.1:8080
+Environment=TACTLY_DATA_DIR=/var/lib/tactly
+# Environment=TACTLY_TRUST_PROXY=1
+ExecStart=/usr/local/bin/tactly-server
+Restart=on-failure
+StateDirectory=tactly
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/tactly
+
+[Install]
+WantedBy=multi-user.target

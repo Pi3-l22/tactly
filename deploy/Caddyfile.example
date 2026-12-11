@@ -1,0 +1,9 @@
+# Example Caddy reverse proxy with automatic HTTPS.
+# Start Tactly with TACTLY_TRUST_PROXY=1 so secure cookies and client IPs work.
+tactly.example.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8080 {
+		# Server-Sent Events: stream responses immediately.
+		flush_interval -1
+	}
+}

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 💬 Questions & ideas / 使用交流
+    url: https://github.com/Pi3-l22/tactly/discussions
+    about: Ask questions and share styles in Discussions.
+  - name: 🔒 Security vulnerability / 安全漏洞
+    url: https://github.com/Pi3-l22/tactly/security/advisories/new
+    about: Please report security issues privately.
