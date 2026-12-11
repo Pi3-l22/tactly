@@ -4,7 +4,7 @@
 #   docker build -t tactly .
 #   docker run -d -p 8080:8080 -v tactly-data:/data tactly
 
-FROM --platform=$BUILDPLATFORM node:22-alpine AS web
+FROM --platform=$BUILDPLATFORM node:25-alpine AS web
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json frontend/.npmrc ./
 RUN npm ci --no-audit --no-fund
