@@ -5,16 +5,31 @@ updates:
     schedule: { interval: weekly }
     groups:
       go-deps: { patterns: ['*'] }
+
   - package-ecosystem: npm
     directory: /frontend
     schedule: { interval: weekly }
     groups:
-      frontend-deps:
+      # Test tooling has tight peer dependencies (e.g. jest-dom ↔ vitest), so
+      # every update — including majors — arrives as one PR.
+      test-tooling:
+        patterns: [vitest, '@vitest/*', '@testing-library/*', jsdom]
+      frontend-minor:
         patterns: ['*']
         update-types: [minor, patch]
+
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }
+    groups:
+      actions: { patterns: ['*'] }
+
   - package-ecosystem: docker
     directory: /
     schedule: { interval: monthly }
+    ignore:
+      # Base image majors are chosen by hand (Node LTS lines, Go releases).
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
+      - dependency-name: golang
+        update-types: ['version-update:semver-major']
