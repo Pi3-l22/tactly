@@ -82,6 +82,8 @@ jobs:
     name: Docker image
     needs: [backend, frontend]
     runs-on: ubuntu-latest
+    env:
+      DOCKER_BUILD_RECORD_UPLOAD: false
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
