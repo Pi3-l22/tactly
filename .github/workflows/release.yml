@@ -51,7 +51,10 @@ jobs:
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
       - name: Install NSIS
         if: runner.os == 'Windows'
-        run: choco install nsis -y --no-progress
+        shell: bash
+        run: |
+          choco install nsis -y --no-progress
+          echo "C:\Program Files (x86)\NSIS" >> "$GITHUB_PATH"
 
       - name: Build (Windows)
         if: runner.os == 'Windows'
@@ -78,7 +81,11 @@ jobs:
           tar -C bin -czf "dist/Tactly-$APP_VERSION-linux-amd64.tar.gz" tactly
           wails3 task linux:create:deb VERSION=$APP_VERSION || echo "::warning::deb packaging failed"
           wails3 task linux:create:appimage VERSION=$APP_VERSION || echo "::warning::AppImage packaging failed"
-          find bin -maxdepth 2 \( -name '*.deb' -o -name '*.AppImage' \) -exec cp {} dist/ \; || true
+          deb=$(find bin -maxdepth 2 -name '*.deb' | head -1)
+          [ -n "$deb" ] && cp "$deb" "dist/Tactly-$APP_VERSION-linux-amd64.deb"
+          appimage=$(find bin -maxdepth 2 -name '*.AppImage' | head -1)
+          [ -n "$appimage" ] && cp "$appimage" "dist/Tactly-$APP_VERSION-linux-x86_64.AppImage"
+          true
 
       - uses: actions/upload-artifact@v4
         with:
@@ -140,8 +147,8 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{version}},value=${{ env.VERSION }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ env.VERSION }}
             type=raw,value=latest
       - uses: docker/build-push-action@v6
         with:
@@ -173,7 +180,7 @@ jobs:
         run: cd artifacts && sha256sum * > SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
+          tag_name: ${{ github.event.inputs.version && format('v{0}', github.event.inputs.version) || github.ref_name }}
           draft: true
           generate_release_notes: true
           files: artifacts/*
